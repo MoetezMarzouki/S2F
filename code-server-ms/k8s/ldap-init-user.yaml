@@ -1,0 +1,49 @@
+# This is a Job that runs once to create a default developer user in LDAP
+# Run this after OpenLDAP is up: kubectl apply -f k8s/ldap-init-user.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ldap-init-user
+  namespace: dev-platform
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: ldap-init
+        image: osixia/openldap:1.5.0
+        command:
+        - /bin/bash
+        - -c
+        - |
+          # Wait for LDAP to be ready
+          until ldapsearch -x -H ldap://openldap:389 -D "cn=admin,dc=devplatform,dc=local" -w admin123 -b "dc=devplatform,dc=local" > /dev/null 2>&1; do
+            echo "Waiting for LDAP to be ready..."
+            sleep 5
+          done
+
+          # Create organizational unit for users
+          cat <<EOF | ldapadd -x -H ldap://openldap:389 -D "cn=admin,dc=devplatform,dc=local" -w admin123 || true
+          dn: ou=users,dc=devplatform,dc=local
+          objectClass: organizationalUnit
+          ou: users
+          EOF
+
+          # Create default developer user
+          cat <<EOF | ldapadd -x -H ldap://openldap:389 -D "cn=admin,dc=devplatform,dc=local" -w admin123 || true
+          dn: uid=developer,ou=users,dc=devplatform,dc=local
+          objectClass: inetOrgPerson
+          objectClass: posixAccount
+          objectClass: shadowAccount
+          uid: developer
+          sn: Developer
+          cn: Developer User
+          displayName: Developer User
+          uidNumber: 10000
+          gidNumber: 10000
+          userPassword: devpass
+          homeDirectory: /home/developer
+          mail: developer@devplatform.local
+          EOF
+
+          echo "LDAP initialization complete!"

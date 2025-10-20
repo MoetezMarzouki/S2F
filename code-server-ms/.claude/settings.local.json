@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir \"C:\\Users\\Mega-PC\\Desktop\\inchallah\\code-server-ms\")",
+      "Bash(tree \"C:\\Users\\Mega-PC\\Desktop\\inchallah\\code-server-ms\" -L 3)",
+      "Bash(mkdir -p k8s user-service)",
+      "Bash(go mod tidy)",
+      "Bash(git remote add origin https://github.com/MoetezMarzouki/S2F.git)",
+      "Bash(git add .)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

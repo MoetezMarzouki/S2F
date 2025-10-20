@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-service-config
+  namespace: dev-platform
+data:
+  LDAP_URL: "ldap://openldap.dev-platform.svc.cluster.local:389"
+  LDAP_BASE_DN: "dc=devplatform,dc=local"
+  LDAP_BIND_DN: "cn=admin,dc=devplatform,dc=local"
+  PORT: "8080"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: user-service-secret
+  namespace: dev-platform
+type: Opaque
+stringData:
+  LDAP_BIND_PASSWORD: "admin123"
+  JWT_SECRET: "super-secret-jwt-key-change-in-production"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: dev-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      containers:
+      - name: user-service
+        image: user-service:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: LDAP_URL
+          valueFrom:
+            configMapKeyRef:
+              name: user-service-config
+              key: LDAP_URL
+        - name: LDAP_BASE_DN
+          valueFrom:
+            configMapKeyRef:
+              name: user-service-config
+              key: LDAP_BASE_DN
+        - name: LDAP_BIND_DN
+          valueFrom:
+            configMapKeyRef:
+              name: user-service-config
+              key: LDAP_BIND_DN
+        - name: PORT
+          valueFrom:
+            configMapKeyRef:
+              name: user-service-config
+              key: PORT
+        - name: LDAP_BIND_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: user-service-secret
+              key: LDAP_BIND_PASSWORD
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: user-service-secret
+              key: JWT_SECRET
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: dev-platform
+spec:
+  selector:
+    app: user-service
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: user-service
+  namespace: dev-platform
+spec:
+  entryPoints:
+    - web
+  routes:
+  - match: Host(`auth.localhost`)
+    kind: Rule
+    services:
+    - name: user-service
+      port: 80

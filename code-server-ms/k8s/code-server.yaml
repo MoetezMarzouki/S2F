@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: code-server-pvc
+  namespace: dev-platform
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-server
+  namespace: dev-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: code-server
+  template:
+    metadata:
+      labels:
+        app: code-server
+    spec:
+      containers:
+      - name: code-server
+        image: codercom/code-server:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: PASSWORD
+          value: "disabled"
+        - name: DISABLE_TELEMETRY
+          value: "true"
+        args:
+        - --auth
+        - none
+        - --bind-addr
+        - 0.0.0.0:8080
+        - /home/coder/project
+        volumeMounts:
+        - name: code-server-data
+          mountPath: /home/coder/project
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+      volumes:
+      - name: code-server-data
+        persistentVolumeClaim:
+          claimName: code-server-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: code-server
+  namespace: dev-platform
+spec:
+  selector:
+    app: code-server
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: jwt-auth
+  namespace: dev-platform
+spec:
+  plugin:
+    jwtAuth:
+      secret: "c3VwZXItc2VjcmV0LWp3dC1rZXktY2hhbmdlLWluLXByb2R1Y3Rpb24="  # base64 of JWT_SECRET
+      headerName: "Authorization"
+      headerPrefix: "Bearer "
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: code-server
+  namespace: dev-platform
+spec:
+  entryPoints:
+    - web
+  routes:
+  - match: Host(`ide.localhost`)
+    kind: Rule
+    middlewares:
+    - name: jwt-auth
+    services:
+    - name: code-server
+      port: 80
